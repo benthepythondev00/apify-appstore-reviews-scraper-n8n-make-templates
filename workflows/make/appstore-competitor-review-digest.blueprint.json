@@ -1,0 +1,85 @@
+{
+  "name": "App Store Competitor Review Digest (Apify)",
+  "flow": [
+    {
+      "id": 1,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {},
+      "mapper": {
+        "url": "https://api.apify.com/v2/acts/benthepythondev~appstore-reviews-scraper/run-sync-get-dataset-items?clean=true&format=json",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "name": "Authorization",
+            "value": "Bearer {{YOUR_APIFY_TOKEN}}"
+          }
+        ],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"appIds\": [\"1232780281\", \"618783545\"], \"countries\": [\"us\"], \"maxReviews\": 50, \"sortBy\": \"mostRecent\"}",
+        "parseResponse": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0
+        },
+        "expect": []
+      }
+    },
+    {
+      "id": 2,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{1.data}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 3,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          { "name": "app_id", "value": "{{2.app_id}}" },
+          { "name": "app_name", "value": "{{2.app_name}}" },
+          { "name": "rating", "value": "{{2.rating}}" },
+          { "name": "average_user_rating", "value": "{{2.average_user_rating}}" },
+          { "name": "user_rating_count", "value": "{{2.user_rating_count}}" },
+          { "name": "version", "value": "{{2.version}}" },
+          { "name": "title", "value": "{{2.title}}" },
+          { "name": "review_date", "value": "{{2.review_date}}" },
+          { "name": "app_url", "value": "{{2.app_url}}" }
+        ]
+      },
+      "metadata": {
+        "designer": {
+          "x": 600,
+          "y": 0
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "sequential": false
+    }
+  }
+}

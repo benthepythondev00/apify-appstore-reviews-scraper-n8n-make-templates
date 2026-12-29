@@ -1,0 +1,20 @@
+# App Store Reviews Scraper n8n & Make.com Workflow Templates (MIT) for Apify
+
+> Ready-to-import n8n workflows and Make.com blueprints for App Store Reviews Scraper - iOS & macOS Reviews on Apify. Automate scheduled App Store review alerts with review_id deduplication, 1-star and 2-star release regression triage, and multi-app competitor review digests across 48 country storefronts.
+
+## Core Resources
+- [README](https://github.com/benthepythondev00/apify-appstore-reviews-scraper-n8n-make-templates/blob/main/README.md): Import steps, workflow catalog, copy-paste curl/Node/Python snippets, live sample output, and Apify pricing.
+- [n8n New Reviews Alert](https://github.com/benthepythondev00/apify-appstore-reviews-scraper-n8n-make-templates/blob/main/workflows/n8n/appstore-new-reviews-alert.json): Scheduled watcher with review_id deduplication in workflow static data.
+- [n8n 1-Star Bug Triage](https://github.com/benthepythondev00/apify-appstore-reviews-scraper-n8n-make-templates/blob/main/workflows/n8n/appstore-1star-bug-triage.json): Version-grouped 1-star and 2-star bug report triage with keyword matching.
+- [n8n Competitor Review Digest](https://github.com/benthepythondev00/apify-appstore-reviews-scraper-n8n-make-templates/blob/main/workflows/n8n/appstore-competitor-review-digest.json): Multi-app review summary with star distribution and 1-star share per app.
+- [Make.com Blueprints](https://github.com/benthepythondev00/apify-appstore-reviews-scraper-n8n-make-templates/tree/main/workflows/make): Three importable Make.com JSON blueprints.
+- [Live Sample Response](https://github.com/benthepythondev00/apify-appstore-reviews-scraper-n8n-make-templates/blob/main/examples/live-sample-response.json): Verified live output from Apify run J75OcufzjwP3O8m6d (2026-12-29, build 1.0.49, dataset Nipunply1TiBZdOJ9, 6 reviews across Notion and Slack).
+- [Apify Actor Page](https://apify.com/benthepythondev/appstore-reviews-scraper): Actor documentation, input schema, and pay-per-event pricing.
+- [Companion MIT MCP Wrapper Kit](https://github.com/benthepythondev00/apify-appstore-reviews-scraper-mcp): Zero-dependency Node.js and Python MCP stdio server.
+
+## Key Facts
+- Actor URL: https://apify.com/benthepythondev/appstore-reviews-scraper
+- REST Endpoint: POST https://api.apify.com/v2/acts/benthepythondev~appstore-reviews-scraper/run-sync-get-dataset-items?clean=true&format=json
+- Authentication: Authorization: Bearer <APIFY_TOKEN>
+- License: MIT
+- Last verified: 2026-12-29

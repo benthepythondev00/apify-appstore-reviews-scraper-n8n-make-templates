@@ -1,0 +1,163 @@
+{
+  "name": "Triage 1-star and 2-star Apple App Store bug reports by version (Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 12
+            }
+          ]
+        }
+      },
+      "id": "node-schedule-trigger",
+      "name": "Every 12 Hours Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-app-ids",
+              "name": "appIds",
+              "value": "={{ ['1232780281', '618783545'] }}",
+              "type": "array"
+            },
+            {
+              "id": "assign-countries",
+              "name": "countries",
+              "value": "={{ ['us'] }}",
+              "type": "array"
+            },
+            {
+              "id": "assign-max-reviews",
+              "name": "maxReviews",
+              "value": 30,
+              "type": "number"
+            },
+            {
+              "id": "assign-min-rating",
+              "name": "minRating",
+              "value": 1,
+              "type": "number"
+            },
+            {
+              "id": "assign-max-rating",
+              "name": "maxRating",
+              "value": 2,
+              "type": "number"
+            },
+            {
+              "id": "assign-keywords",
+              "name": "keywords",
+              "value": "={{ ['crash', 'bug', 'missing', 'freeze', 'update', 'login'] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-set-triage",
+      "name": "Set Bug Triage Filters",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/benthepythondev~appstore-reviews-scraper/run-sync-get-dataset-items?clean=true&format=json",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.APIFY_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ appIds: $json.appIds, countries: $json.countries, maxReviews: $json.maxReviews, sortBy: 'mostRecent', minRating: $json.minRating, maxRating: $json.maxRating }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "node-apify-http",
+      "name": "Fetch Low-Rating Reviews (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const collectRows = (input) => {\n  const rows = [];\n  for (const item of input) {\n    const raw = item && item.json;\n    let list = [];\n    if (Array.isArray(raw)) list = raw;\n    else if (raw && Array.isArray(raw.items)) list = raw.items;\n    else if (raw && Array.isArray(raw.data)) list = raw.data;\n    else if (raw && raw.status !== 'no_results' && !raw.error) list = [raw];\n    for (const r of list) {\n      if (r && r.review_id && r.status !== 'no_results' && !r.error) rows.push(r);\n    }\n  }\n  return rows;\n};\nconst settings = $('Set Bug Triage Filters').first().json;\nconst maxRating = Number(settings.maxRating) || 2;\nconst keywords = Array.isArray(settings.keywords) ? settings.keywords.map((k) => String(k).toLowerCase()).filter(Boolean) : [];\nconst rows = collectRows($input.all());\nif (rows.length === 0) return [];\nconst matched = [];\nconst byVersion = {};\nfor (const r of rows) {\n  const rating = Number(r.rating);\n  if (Number.isFinite(rating) && rating > maxRating) continue;\n  const text = `${r.title || ''} ${r.content || ''}`.toLowerCase();\n  const hits = keywords.filter((kw) => text.includes(kw));\n  if (keywords.length > 0 && hits.length === 0) continue;\n  matched.push({ ...r, matched_keywords: hits });\n  const verKey = `${r.app_id || ''}@${r.version || 'unknown'}`;\n  byVersion[verKey] = (byVersion[verKey] || 0) + 1;\n}\nmatched.sort((a, b) => Number(a.rating || 5) - Number(b.rating || 5) || String(b.review_date || '').localeCompare(String(a.review_date || '')));\nreturn [{\n  json: {\n    scanned_reviews: rows.length,\n    matched_reviews: matched.length,\n    max_rating_filter: maxRating,\n    keywords,\n    by_app_version: byVersion,\n    priority_reviews: matched.slice(0, 20).map((r) => ({\n      review_id: String(r.review_id),\n      app_id: String(r.app_id || ''),\n      app_name: r.app_name || '',\n      version: r.version || '',\n      rating: r.rating ?? null,\n      title: r.title || '',\n      content: r.content || '',\n      country: r.country || '',\n      review_date: r.review_date || '',\n      matched_keywords: r.matched_keywords,\n    })),\n  },\n}];\n"
+      },
+      "id": "node-triage-bugs",
+      "name": "Build Bug Triage Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Every 12 Hours Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Bug Triage Filters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Bug Triage Filters": {
+      "main": [
+        [
+          {
+            "node": "Fetch Low-Rating Reviews (Apify)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Low-Rating Reviews (Apify)": {
+      "main": [
+        [
+          {
+            "node": "Build Bug Triage Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

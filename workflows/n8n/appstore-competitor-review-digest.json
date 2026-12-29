@@ -1,0 +1,151 @@
+{
+  "name": "Weekly Apple App Store competitor review digest by app (Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 7
+            }
+          ]
+        }
+      },
+      "id": "node-schedule-trigger",
+      "name": "Weekly Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-app-ids",
+              "name": "appIds",
+              "value": "={{ ['1232780281', '618783545'] }}",
+              "type": "array"
+            },
+            {
+              "id": "assign-countries",
+              "name": "countries",
+              "value": "={{ ['us'] }}",
+              "type": "array"
+            },
+            {
+              "id": "assign-max-reviews",
+              "name": "maxReviews",
+              "value": 50,
+              "type": "number"
+            },
+            {
+              "id": "assign-max-apps",
+              "name": "maxApps",
+              "value": 25,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-set-competitors",
+      "name": "Set Competitor Apps",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/benthepythondev~appstore-reviews-scraper/run-sync-get-dataset-items?clean=true&format=json",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.APIFY_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ appIds: $json.appIds, countries: $json.countries, maxReviews: $json.maxReviews, sortBy: 'mostRecent' }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "node-apify-http",
+      "name": "Fetch Competitor Reviews (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const collectRows = (input) => {\n  const rows = [];\n  for (const item of input) {\n    const raw = item && item.json;\n    let list = [];\n    if (Array.isArray(raw)) list = raw;\n    else if (raw && Array.isArray(raw.items)) list = raw.items;\n    else if (raw && Array.isArray(raw.data)) list = raw.data;\n    else if (raw && raw.status !== 'no_results' && !raw.error) list = [raw];\n    for (const r of list) {\n      if (r && r.review_id && r.status !== 'no_results' && !r.error) rows.push(r);\n    }\n  }\n  return rows;\n};\nconst settings = $('Set Competitor Apps').first().json;\nconst maxApps = Math.max(1, Math.min(100, Number(settings.maxApps) || 25));\nconst rows = collectRows($input.all());\nconst grouped = {};\nfor (const r of rows) {\n  const appId = String(r.app_id || 'unknown');\n  if (!grouped[appId]) {\n    grouped[appId] = {\n      app_id: appId,\n      app_name: r.app_name || '',\n      app_url: r.app_url || '',\n      review_count: 0,\n      rating_sum: 0,\n      one_star_count: 0,\n      low_rating_count: 0,\n      average_user_rating: r.average_user_rating ?? null,\n      user_rating_count: r.user_rating_count ?? null,\n      latest_review_date: '',\n      latest_title: '',\n      versions: new Set(),\n    };\n  }\n  const g = grouped[appId];\n  g.review_count += 1;\n  const rating = Number(r.rating);\n  if (Number.isFinite(rating)) {\n    g.rating_sum += rating;\n    if (rating === 1) g.one_star_count += 1;\n    if (rating <= 2) g.low_rating_count += 1;\n  }\n  if (r.version) g.versions.add(String(r.version));\n  const dt = String(r.review_date || '');\n  if (dt > g.latest_review_date) {\n    g.latest_review_date = dt;\n    g.latest_title = r.title || '';\n  }\n}\nreturn Object.values(grouped)\n  .sort((a, b) => b.review_count - a.review_count || a.app_id.localeCompare(b.app_id))\n  .slice(0, maxApps)\n  .map((g) => ({\n    json: {\n      app_id: g.app_id,\n      app_name: g.app_name,\n      app_url: g.app_url,\n      review_count: g.review_count,\n      sample_avg_rating: g.review_count ? Number((g.rating_sum / g.review_count).toFixed(2)) : null,\n      one_star_count: g.one_star_count,\n      low_rating_count: g.low_rating_count,\n      one_star_pct: g.review_count ? Number(((g.one_star_count / g.review_count) * 100).toFixed(1)) : 0,\n      average_user_rating: g.average_user_rating,\n      user_rating_count: g.user_rating_count,\n      versions_seen: Array.from(g.versions),\n      latest_review_date: g.latest_review_date,\n      latest_title: g.latest_title,\n    },\n  }));\n"
+      },
+      "id": "node-group-by-app",
+      "name": "Group Competitor Metrics by App",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Weekly Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Competitor Apps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Competitor Apps": {
+      "main": [
+        [
+          {
+            "node": "Fetch Competitor Reviews (Apify)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Competitor Reviews (Apify)": {
+      "main": [
+        [
+          {
+            "node": "Group Competitor Metrics by App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

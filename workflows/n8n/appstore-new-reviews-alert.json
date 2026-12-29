@@ -1,0 +1,157 @@
+{
+  "name": "Track new Apple App Store reviews with Slack or Google Sheets (Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "node-schedule-trigger",
+      "name": "Every 6 Hours Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-app-ids",
+              "name": "appIds",
+              "value": "={{ ['1232780281', '618783545'] }}",
+              "type": "array"
+            },
+            {
+              "id": "assign-countries",
+              "name": "countries",
+              "value": "={{ ['us', 'gb'] }}",
+              "type": "array"
+            },
+            {
+              "id": "assign-max-reviews",
+              "name": "maxReviews",
+              "value": 25,
+              "type": "number"
+            },
+            {
+              "id": "assign-sort",
+              "name": "sortBy",
+              "value": "mostRecent",
+              "type": "string"
+            },
+            {
+              "id": "assign-state-days",
+              "name": "stateDays",
+              "value": 90,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-set-watchlist",
+      "name": "Set App Store Watchlist",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/benthepythondev~appstore-reviews-scraper/run-sync-get-dataset-items?clean=true&format=json",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.APIFY_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ appIds: $json.appIds, countries: $json.countries, maxReviews: $json.maxReviews, sortBy: $json.sortBy }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "node-apify-http",
+      "name": "Fetch App Store Reviews (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const collectRows = (input) => {\n  const rows = [];\n  for (const item of input) {\n    const raw = item && item.json;\n    let list = [];\n    if (Array.isArray(raw)) list = raw;\n    else if (raw && Array.isArray(raw.items)) list = raw.items;\n    else if (raw && Array.isArray(raw.data)) list = raw.data;\n    else if (raw && raw.status !== 'no_results' && !raw.error) list = [raw];\n    for (const r of list) {\n      if (r && r.review_id && r.status !== 'no_results' && !r.error) rows.push(r);\n    }\n  }\n  return rows;\n};\nconst settings = $('Set App Store Watchlist').first().json;\nconst stateDays = Math.max(1, Math.min(3650, Number(settings.stateDays) || 90));\nconst rows = collectRows($input.all());\nconst staticData = $getWorkflowStaticData('global');\nconst store = staticData.appstoreReviewsSeen && typeof staticData.appstoreReviewsSeen === 'object' ? staticData.appstoreReviewsSeen : {};\nconst now = Date.now();\nconst cutoff = now - stateDays * 86400000;\nconst seen = {};\nfor (const [rid, ts] of Object.entries(store)) {\n  if (typeof ts === 'number' && ts >= cutoff) seen[rid] = ts;\n}\nconst isBaseline = Object.keys(store).length === 0;\nconst fresh = [];\nfor (const r of rows) {\n  const rid = String(r.review_id);\n  if (Object.prototype.hasOwnProperty.call(seen, rid)) {\n    seen[rid] = now;\n  } else {\n    seen[rid] = now;\n    fresh.push(r);\n  }\n}\nstaticData.appstoreReviewsSeen = seen;\nfresh.sort((a, b) => String(b.review_date || '').localeCompare(String(a.review_date || '')));\nreturn fresh.map((r) => ({\n  json: {\n    review_id: String(r.review_id),\n    app_id: String(r.app_id || ''),\n    app_name: r.app_name || '',\n    author_name: r.author_name || '',\n    rating: r.rating ?? null,\n    title: r.title || '',\n    content: r.content || '',\n    version: r.version || '',\n    country: r.country || '',\n    review_date: r.review_date || '',\n    is_edited: Boolean(r.is_edited),\n    app_url: r.app_url || '',\n    average_user_rating: r.average_user_rating ?? null,\n    user_rating_count: r.user_rating_count ?? null,\n    is_baseline: isBaseline,\n    detected_at: new Date(now).toISOString(),\n  },\n}));\n"
+      },
+      "id": "node-filter-new-reviews",
+      "name": "Deduplicate New Reviews",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Every 6 Hours Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set App Store Watchlist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set App Store Watchlist": {
+      "main": [
+        [
+          {
+            "node": "Fetch App Store Reviews (Apify)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch App Store Reviews (Apify)": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate New Reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
